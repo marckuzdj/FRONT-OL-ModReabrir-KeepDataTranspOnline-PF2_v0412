@@ -2422,13 +2422,6 @@ async function efetuarCadastro() {
 		  }
 		}
 		
-		function reabrir_fecharModal() {
-		  const modal = document.getElementById('reabrir_modalPainel');
-		  if (modal) {
-		    modal.classList.add('hidden');
-		    modal.style.display = 'none';
-		  }
-		}
 
 		function reabrir_atualizarContadorJustificativa() {
 		  const txt = document.getElementById('reabrir_input_justificativa');
@@ -2480,53 +2473,161 @@ async function efetuarCadastro() {
 		}
 
 
-		
-		function reabrir_executarReabertura() {
-		  const select = document.getElementById('reabrir_select_romaneio');
-		  const romaneioSelecionado = (select?.value || '').trim();
-		
-		  if (!romaneioSelecionado) {
-		    alert("Selecione um romaneio válido na lista antes de continuar.");
-		    return;
-		  }
+	let _reaberturaEmAndamento = false;
+let _intervaloPollingReabrir = null;
 
-		  const rawJustificativa = document.getElementById('reabrir_input_justificativa')?.value || '';
-		  const validacaoJust = reabrir_validarJustificativa(rawJustificativa);
-		  const erroJustDiv = document.getElementById('reabrir_justificativa_erro');
-		
-		  if (!validacaoJust.valido) {
-		    if (erroJustDiv) {
-		      erroJustDiv.innerText = "⚠️ " + validacaoJust.msg;
-		      erroJustDiv.style.display = 'block';
-		    } else {
-		      alert(validacaoJust.msg);
-		    }
-		    document.getElementById('reabrir_input_justificativa')?.focus();
-		    return;
-		  }		
-		
-		  const usuarioLogado = (document.getElementById('userLogadoDisplay')?.value || 'Sistema').trim();
-		  const operadorLogado = (document.getElementById('operadorLogadoDisplay')?.value || '').trim();
-		
-		  const confirmar = confirm(
-		    `Confirma a REABERTURA do romaneio ${romaneioSelecionado}?\n\n` +
-		    `• Os dados de conferência e assinatura serão limpos.\n` +
-		    `• Os itens originais serão restaurados para nova conferência.`
-		  );
-		  if (!confirmar) return;
-		
+// Proteção contra fechamento de aba ou F5 enquanto a reabertura crítica estiver em execução
+window.addEventListener('beforeunload', function (e) {
+  if (_reaberturaEmAndamento) {
+    e.preventDefault();
+    e.returnValue = 'Uma reabertura crítica de romaneio está em andamento. Aguarde a conclusão (100%).';
+    return e.returnValue;
+  }
+});
+
+function reabrir_fecharModal() {
+  if (_reaberturaEmAndamento) {
+    // Bloqueia completamente o fechamento durante a execução
+    return;
+  }
+  const modal = document.getElementById('reabrir_modalPainel');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.style.display = 'none';
+  }
+}
+
+function reabrir_atualizarUIPercentual(pct, mensagem) {
+  const container = document.getElementById('reabrir_progresso_container');
+  const barra = document.getElementById('reabrir_progresso_barra');
+  const txtPct = document.getElementById('reabrir_progresso_pct');
+  const txtMsg = document.getElementById('reabrir_progresso_texto');
   const btnConfirmar = document.getElementById('reabrir_btnConfirmar');
+
+  const pctSeguro = Math.max(0, Math.min(100, Number(pct) || 0));
+
+  if (container) container.style.display = 'block';
+  if (barra) {
+    barra.style.width = pctSeguro + '%';
+    if (pctSeguro >= 100) {
+      barra.style.background = 'linear-gradient(90deg, #16a34a, #22c55e)';
+    } else {
+      barra.style.background = 'linear-gradient(90deg, #8A05BE, #a855f7)';
+    }
+  }
+  if (txtPct) {
+    txtPct.innerText = pctSeguro + '%';
+    txtPct.style.color = pctSeguro >= 100 ? '#16a34a' : '#8A05BE';
+  }
+  if (txtMsg && mensagem) txtMsg.innerText = mensagem;
+
+  if (btnConfirmar && _reaberturaEmAndamento) {
+    btnConfirmar.innerHTML = pctSeguro >= 100
+      ? '✅ Concluído (100%)'
+      : `<div class="spinner"></div> Processando... ${pctSeguro}%`;
+    if (pctSeguro >= 100) btnConfirmar.style.background = '#16a34a';
+  }
+}
+
+function reabrir_iniciarPollingReal(processId) {
+  if (_intervaloPollingReabrir) clearInterval(_intervaloPollingReabrir);
+
+  _intervaloPollingReabrir = setInterval(() => {
+    if (!_reaberturaEmAndamento) {
+      clearInterval(_intervaloPollingReabrir);
+      _intervaloPollingReabrir = null;
+      return;
+    }
+
+    fetch(WEB_APP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'consultarProgressoReabertura',
+        processId: processId
+      })
+    })
+    .then(r => r.json())
+    .then(statusRes => {
+      if (statusRes && statusRes.status === 'OK' && statusRes.progresso) {
+        reabrir_atualizarUIPercentual(statusRes.progresso.pct, statusRes.progresso.msg);
+      }
+    })
+    .catch(() => { /* Ignora falha pontual de polling e aguarda próximo ciclo */ });
+  }, 900);
+}
+
+function reabrir_pararPollingReal() {
+  if (_intervaloPollingReabrir) {
+    clearInterval(_intervaloPollingReabrir);
+    _intervaloPollingReabrir = null;
+  }
+}
+
+function reabrir_executarReabertura() {
+  if (_reaberturaEmAndamento) return;
+
+  const select = document.getElementById('reabrir_select_romaneio');
+  const romaneioSelecionado = (select?.value || '').trim();
+
+  if (!romaneioSelecionado) {
+    alert("Selecione um romaneio válido na lista antes de continuar.");
+    return;
+  }
+
+  const rawJustificativa = document.getElementById('reabrir_input_justificativa')?.value || '';
+  const validacaoJust = reabrir_validarJustificativa(rawJustificativa);
+  const erroJustDiv = document.getElementById('reabrir_justificativa_erro');
+
+  if (!validacaoJust.valido) {
+    if (erroJustDiv) {
+      erroJustDiv.innerText = "⚠️ " + validacaoJust.msg;
+      erroJustDiv.style.display = 'block';
+    } else {
+      alert(validacaoJust.msg);
+    }
+    document.getElementById('reabrir_input_justificativa')?.focus();
+    return;
+  }
+
+  const usuarioLogado = (document.getElementById('userLogadoDisplay')?.value || 'Sistema').trim();
+  const operadorLogado = (document.getElementById('operadorLogadoDisplay')?.value || '').trim();
+
+  const confirmar = confirm(
+    `Confirma a REABERTURA do romaneio ${romaneioSelecionado}?\n\n` +
+    `• Atenção: Após confirmar, o processo NÃO poderá ser cancelado até atingir 100%.`
+  );
+  if (!confirmar) return;
+
+  const btnConfirmar = document.getElementById('reabrir_btnConfirmar');
+  const btnCancelar = document.getElementById('reabrir_btnCancelar');
+  const btnFecharTopo = document.getElementById('reabrir_btnFecharTopo');
   const inputJustificativaEl = document.getElementById('reabrir_input_justificativa');
   const inputBuscaEl = document.getElementById('reabrir_input_busca');
-  const htmlOriginalBtn = btnConfirmar ? btnConfirmar.innerHTML : '🔄 Reabrir Romaneio';
+  const htmlOriginalBtn = '🔄 Reabrir Romaneio';
 
-  const alternarBloqueioCamposReabrir = (bloquear) => {
+  const alternarBloqueioTotalReabrir = (bloquear) => {
+    _reaberturaEmAndamento = bloquear;
+
     if (btnConfirmar) {
       btnConfirmar.disabled = bloquear;
       btnConfirmar.style.pointerEvents = bloquear ? 'none' : 'auto';
-      btnConfirmar.style.opacity = bloquear ? '0.75' : '1';
-      btnConfirmar.innerHTML = bloquear ? '<div class="spinner"></div> Reabrindo Romaneio...' : htmlOriginalBtn;
+      btnConfirmar.style.cursor = bloquear ? 'not-allowed' : 'pointer';
+      if (!bloquear) {
+        btnConfirmar.style.opacity = '1';
+        btnConfirmar.style.background = '#8A05BE';
+        btnConfirmar.innerHTML = htmlOriginalBtn;
+      }
     }
+    // Bloqueia completamente "Cancelar" e o "×" do topo para impedir saída do operador
+    [btnCancelar, btnFecharTopo].forEach(btn => {
+      if (btn) {
+        btn.disabled = bloquear;
+        btn.style.pointerEvents = bloquear ? 'none' : 'auto';
+        btn.style.opacity = bloquear ? '0.35' : '1';
+        btn.style.cursor = bloquear ? 'not-allowed' : 'pointer';
+      }
+    });
     if (inputJustificativaEl) {
       inputJustificativaEl.disabled = bloquear;
       inputJustificativaEl.readOnly = bloquear;
@@ -2536,13 +2637,18 @@ async function efetuarCadastro() {
     if (inputBuscaEl) inputBuscaEl.disabled = bloquear;
   };
 
-  alternarBloqueioCamposReabrir(true);
+  const processIdUnico = 'REAB_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+
+  alternarBloqueioTotalReabrir(true);
+  reabrir_atualizarUIPercentual(10, '⏳ Iniciando conexão com a planilha Master...');
+  reabrir_iniciarPollingReal(processIdUnico);
 
   fetch(WEB_APP_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
       action: 'executarReaberturaRomaneio',
+      processId: processIdUnico,
       romaneio: romaneioSelecionado,
       usuario: usuarioLogado,
       operador: operadorLogado,
@@ -2551,25 +2657,41 @@ async function efetuarCadastro() {
   })
   .then(r => r.json())
   .then(res => {
-    alternarBloqueioCamposReabrir(false);
+    reabrir_pararPollingReal();
 
     if (res && res.status === 'OK') {
+      reabrir_atualizarUIPercentual(100, '✅ Reabertura concluída com sucesso!');
+
       if (typeof dispararLogOL === 'function') {
         dispararLogOL('REABERTURA_ROMANEIO', `Romaneio ${romaneioSelecionado} reaberto por ${usuarioLogado}.`);
       }
-      alert(res.mensagem || `Romaneio ${romaneioSelecionado} reaberto com sucesso!`);
-      reabrir_fecharModal();
-      if (typeof adm_fecharModalPainel === 'function') adm_fecharModalPainel();
+
+      setTimeout(() => {
+        alternarBloqueioTotalReabrir(false);
+        const container = document.getElementById('reabrir_progresso_container');
+        if (container) container.style.display = 'none';
+        alert(res.mensagem || `Romaneio ${romaneioSelecionado} reaberto com sucesso!`);
+        reabrir_fecharModal();
+        if (typeof adm_fecharModalPainel === 'function') adm_fecharModalPainel();
+      }, 650);
     } else {
+      alternarBloqueioTotalReabrir(false);
+      const container = document.getElementById('reabrir_progresso_container');
+      if (container) container.style.display = 'none';
       alert("Erro ao reabrir romaneio: " + (res?.mensagem || "Falha desconhecida no servidor."));
     }
   })
   .catch(err => {
     console.error("Erro na reabertura:", err);
-    alternarBloqueioCamposReabrir(false);
+    reabrir_pararPollingReal();
+    alternarBloqueioTotalReabrir(false);
+    const container = document.getElementById('reabrir_progresso_container');
+    if (container) container.style.display = 'none';
     alert("Erro de comunicação com o servidor ao tentar reabrir o romaneio.");
   });
 }
+	
+
 
 
 
@@ -4755,7 +4877,7 @@ function _alternarBloqueioLinksUpload(bloquear) {
 		       <h3 style="color: #8A05BE; margin: 0; font-size: 17px; font-weight: bold;">
 		         🔄 REABERTURA DE DOCUMENTO FINALIZADO
 		       </h3>
-		       <button type="button" onclick="reabrir_fecharModal()" style="background: transparent; border: none; color: #8A05BE; font-size: 20px; font-weight: bold; cursor: pointer; padding: 0 4px; width: auto; margin: 0;">
+		       <button type="button" id="reabrir_btnFecharTopo" onclick="reabrir_fecharModal()" style="background: transparent; border: none; color: #8A05BE; font-size: 20px; font-weight: bold; cursor: pointer; padding: 0 4px; width: auto; margin: 0;">
 		         &times;
 		       </button>
 		     </div>
@@ -4790,15 +4912,29 @@ function _alternarBloqueioLinksUpload(bloquear) {
 		       <strong>Atenção:</strong> Os dados de conferência e assinatura serão eliminados, restaurando os campos originais, sendo necessário novo aceite da Transportadora (caso Conferencia "ONLINE") para os volumes remanescentes!
 		     </div>
 		
-		     <!-- Rodapé de Ações -->
-		     <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #eee; padding-top: 15px;">
-		       <button type="button" onclick="reabrir_fecharModal()" style="background: #6c757d; color: #fff; border: none; border-radius: 6px; padding: 10px 18px; margin-top: 0; font-size: 14px; font-weight: bold; cursor: pointer; width: auto;">
-		         Cancelar
-		       </button>
-		       <button type="button" id="reabrir_btnConfirmar" onclick="reabrir_executarReabertura()" style="background: #8A05BE; color: #fff; border: none; border-radius: 6px; padding: 10px 18px; margin-top: 0; font-size: 14px; font-weight: bold; cursor: pointer; width: auto;">
-		         🔄 Reabrir Romaneio
-		       </button>
-		     </div>
+     <!-- Barra de Progresso Real (oculta até iniciar a reabertura) -->
+     <div id="reabrir_progresso_container" style="display: none; margin-bottom: 14px; background: #f3e8ff; border: 1px solid #d8b4fe; border-radius: 8px; padding: 10px 12px;">
+       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+         <span id="reabrir_progresso_texto" style="font-size: 12px; font-weight: bold; color: #581c87;">⏳ Iniciando reabertura...</span>
+         <span id="reabrir_progresso_pct" style="font-size: 13px; font-weight: bold; color: #8A05BE;">10%</span>
+       </div>
+       <div style="width: 100%; height: 10px; background: #e9d5ff; border-radius: 99px; overflow: hidden;">
+         <div id="reabrir_progresso_barra" style="width: 10%; height: 100%; background: linear-gradient(90deg, #8A05BE, #a855f7); transition: width 0.35s ease;"></div>
+       </div>
+       <div style="font-size: 11px; color: #6b21a8; margin-top: 6px; font-weight: bold;">
+         🔒 Processo crítico em andamento. Não feche ou atualize a página até concluir (100%).
+       </div>
+     </div>
+
+     <!-- Rodapé de Ações -->
+     <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #eee; padding-top: 15px;">
+       <button type="button" id="reabrir_btnCancelar" onclick="reabrir_fecharModal()" style="background: #6c757d; color: #fff; border: none; border-radius: 6px; padding: 10px 18px; margin-top: 0; font-size: 14px; font-weight: bold; cursor: pointer; width: auto;">
+         Cancelar
+       </button>
+       <button type="button" id="reabrir_btnConfirmar" onclick="reabrir_executarReabertura()" style="background: #8A05BE; color: #fff; border: none; border-radius: 6px; padding: 10px 18px; margin-top: 0; font-size: 14px; font-weight: bold; cursor: pointer; width: auto;">
+         🔄 Reabrir Romaneio
+       </button>
+     </div>
 		
 		   </div>
 		 </div>
