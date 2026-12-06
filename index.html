@@ -2318,6 +2318,9 @@ async function efetuarCadastro() {
 		  const inputJust = document.getElementById('reabrir_input_justificativa');
 		  const erroJust = document.getElementById('reabrir_justificativa_erro');
 		  if (inputJust) inputJust.value = '';
+          const selectMotivo = document.getElementById('reabrir_select_motivo');
+ 		  if (selectMotivo) selectMotivo.value = '';
+
 		  if (erroJust) erroJust.style.display = 'none';
 		  reabrir_atualizarContadorJustificativa();
 			
@@ -2575,6 +2578,14 @@ function reabrir_executarReabertura() {
     return;
   }
 
+	const selectMotivoEl = document.getElementById('reabrir_select_motivo');
+	const motivoSelecionado = (selectMotivoEl?.value || '').trim();
+	if (!motivoSelecionado) {
+	  alert("Selecione o 'Motivo de Reabertura' antes de continuar.");
+	  if (selectMotivoEl) selectMotivoEl.focus();
+	  return;
+	}
+
   const rawJustificativa = document.getElementById('reabrir_input_justificativa')?.value || '';
   const validacaoJust = reabrir_validarJustificativa(rawJustificativa);
   const erroJustDiv = document.getElementById('reabrir_justificativa_erro');
@@ -2634,6 +2645,7 @@ function reabrir_executarReabertura() {
       inputJustificativaEl.style.backgroundColor = bloquear ? '#f3f3f3' : '#fff';
     }
     if (select) select.disabled = bloquear;
+	if (selectMotivoEl) selectMotivoEl.disabled = bloquear;
     if (inputBuscaEl) inputBuscaEl.disabled = bloquear;
   };
 
@@ -2652,7 +2664,7 @@ function reabrir_executarReabertura() {
       romaneio: romaneioSelecionado,
       usuario: usuarioLogado,
       operador: operadorLogado,
-      justificativa: validacaoJust.textoLimpo
+      justificativa: `[${motivoSelecionado}] ${validacaoJust.textoLimpo}`
     })
   })
   .then(r => r.json())
@@ -4897,6 +4909,18 @@ function _alternarBloqueioLinksUpload(bloquear) {
 		       <div id="reabrir_contador_info" style="font-size: 12px; color: #666; margin-top: 5px; font-style: italic;"></div>
 		     </div>
 
+		     <!-- Combobox Obrigatório: Motivo de Reabertura -->
+		     <div class="input-group" style="margin-bottom: 12px;">
+		       <label style="font-weight: bold; color: #333;">Motivo de Reabertura: <span style="color: #d9534f;">*</span></label>
+		       <select id="reabrir_select_motivo" style="width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #8A05BE; border-radius: 6px; box-sizing: border-box; height: 42px; font-weight: bold; color: #222; background-color: #fff;">
+		         <option value="">-- Selecione o motivo da reabertura --</option>
+		         <option value="Troca de Transportadora">Troca de Transportadora</option>
+		         <option value="Retirada de Pedido(s)">Retirada de Pedido(s)</option>
+		         <option value="Cancelamento">Cancelamento</option>
+		         <option value="Outro...">Outro...</option>
+		       </select>
+		     </div>
+		
 		     <!-- Campo Obrigatório de Justificativa com Validação Anti-Burla -->
 		     <div class="input-group" style="margin-bottom: 14px;">
 		       <div style="display: flex; justify-content: space-between; align-items: center;">
