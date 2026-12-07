@@ -2323,6 +2323,22 @@ async function efetuarCadastro() {
 
 		  if (erroJust) erroJust.style.display = 'none';
 		  reabrir_atualizarContadorJustificativa();
+
+		  // 👇 COLE AQUI LOGO ABAIXO:
+		  const progContainer = document.getElementById('reabrir_progresso_container');
+		  const progBarra = document.getElementById('reabrir_progresso_barra');
+		  const progPct = document.getElementById('reabrir_progresso_pct');
+		  const progTxt = document.getElementById('reabrir_progresso_texto');
+		  if (progContainer) progContainer.style.display = 'none';
+		  if (progBarra) {
+		    progBarra.style.width = '10%';
+		    progBarra.style.background = 'linear-gradient(90deg, #8A05BE, #a855f7)';
+		  }
+		  if (progPct) {
+		    progPct.innerText = '10%';
+		    progPct.style.color = '#8A05BE';
+		  }
+		  if (progTxt) progTxt.innerText = '⏳ Iniciando reabertura...';
 			
 		  if (select) {
 		    select.innerHTML = '<option value="">⏳ Buscando romaneios (histórico de 30 dias)...</option>';
