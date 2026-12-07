@@ -2668,7 +2668,7 @@ function reabrir_executarReabertura() {
   const processIdUnico = 'REAB_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
 
   alternarBloqueioTotalReabrir(true);
-  reabrir_atualizarUIPercentual(10, '⏳ Iniciando conexão com a planilha Master...');
+  reabrir_atualizarUIPercentual(10, '⏳ Iniciando conexão com a Base...');
   reabrir_iniciarPollingReal(processIdUnico);
 
   fetch(WEB_APP_URL, {
